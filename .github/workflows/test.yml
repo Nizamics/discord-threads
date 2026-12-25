@@ -28,4 +28,5 @@ jobs:
       - name: Its behaviour, against a made-up Discord
         run: claude plugin test .
       - name: Real files, with this system's own programs
+        if: ${{ !cancelled() }}
         run: node tests/real/run.mjs

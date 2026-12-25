@@ -111,8 +111,12 @@ function world(on: any, o: World = {}) {
     return ok((w.inbox[at] ?? []).filter(m => Number(m.id) > after))
   })
 
-  // Tested on another system, C:\ looks relative, and the session's folder is put before it.
-  const real = (path: string) => (os === 'windows' ? path.replace(/^.*(?=[a-z]:\\)/i, '') : path)
+  // The computer the tests run on spells paths its own way: elsewhere C:\ looks relative, and the
+  // session's folder is put before it; on Windows, /h becomes C:\h.
+  const real = (path: string) =>
+    os === 'windows' ? path.replace(/^.*(?=[a-z]:\\)/i, '')
+    : /^[a-z]:\\/i.test(path) ? path.slice(2).replaceAll('\\', '/')
+    : path
   const isDir = (path: string) => [...disk.keys()].some(k => k.startsWith(path + sep))
   on('fs.read', (_: any, e: any) => (disk.has(real(e.path)) ? { value: disk.get(real(e.path))!.text ?? '' } : { deny: 'missing' }))
   on('fs.write', (_: any, e: any) => { disk.set(real(e.path), { size: 0 }); return { value: undefined } })
