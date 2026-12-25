@@ -5,6 +5,7 @@
   "author": { "name": "Nizamics", "url": "https://github.com/Nizamics" },
   "homepage": "https://github.com/Nizamics/discord-threads",
   "repository": "https://github.com/Nizamics/discord-threads",
+  "license": "MIT",
   "keywords": ["discord", "remote", "mobile", "threads", "mod"],
   "engines": { "claude-code": ">=2.1.358" },
   "types": "./types/index.d.ts",

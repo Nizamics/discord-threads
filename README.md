@@ -85,4 +85,6 @@ Then delete the bot in the [Discord Developer Portal](https://discord.com/develo
 
 Made by [Nizamics](https://github.com/Nizamics). This is an independent mod. It is not made or endorsed by Discord or Anthropic.
 
+Free to use, change and share under the [MIT License](LICENSE).
+
 Found a problem? [Open an issue](https://github.com/Nizamics/discord-threads/issues). Leave tokens and private conversation out of it.
