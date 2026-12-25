@@ -4,6 +4,8 @@ import { expect, mock, test as kitTest } from 'claude-code/testing'
 const OWNER = '100000000000000100'
 const SARA = '100000000000000200'
 const CHANNEL = '150000000000000050'
+const SERVER = '100000000000000001'
+const APP = '160000000000000060'
 const MIN = 60_000
 const SETUP = { bot_token: 'aa.bb.cc', channel: `https://discord.com/channels/100000000000000001/${CHANNEL}` }
 
@@ -14,6 +16,7 @@ const test = (name: string, body: Body, options: Record<string, string> = SETUP)
 type Os = 'windows' | 'macos' | 'linux'
 type World = {
   flags?: number; session?: string; store?: Record<string, unknown>; drop?: string; channelType?: number
+  hidden?: 'not in the server' | 'private' | 'deleted' // why the bot can't see the channel
   os?: Os; scratch?: string | null; env?: Record<string, string>; cwd?: string
 }
 
@@ -86,7 +89,10 @@ function world(on: any, o: World = {}) {
       return ok({ id: String(nextId++) })
     }
     const body = e.init?.body ? JSON.parse(e.init.body) : null
-    if (path === '/oauth2/applications/@me') return ok({ owner: { id: OWNER }, flags: o.flags ?? 1 << 19 })
+    if (path === '/oauth2/applications/@me') return ok({ id: APP, owner: { id: OWNER }, flags: o.flags ?? 1 << 19 })
+    if (path === `/guilds/${SERVER}`) return o.hidden === 'not in the server' ? ok({ message: 'Unknown Guild', code: 10004 }, 404) : ok({ id: SERVER })
+    if (path === `/channels/${CHANNEL}` && o.hidden === 'deleted') return ok({ message: 'Unknown Channel', code: 10003 }, 404)
+    if (path === `/channels/${CHANNEL}` && o.hidden) return ok({ message: 'Missing Access', code: 50001 }, 403)
     if (path === `/channels/${CHANNEL}`) return ok({ id: CHANNEL, type: o.channelType ?? 0 })
     if (path === `/channels/${CHANNEL}/threads`) {
       if (w.noNewThreads) return ok({ message: 'Missing Permissions', code: 50013 }, 403)
@@ -180,6 +186,7 @@ function world(on: any, o: World = {}) {
   on('ui.toast', () => ({ value: undefined }))
   on('ui.focus', { plugin: '*' }, (_: any, e: any) => { w.focused.push(e.element ?? e.key); return { value: {} } })
   on('prompt.submit', (_: any, e: any) => {
+    expect(e.text.trimStart().startsWith('/')).toBe(false) // Claude Code refuses it from a mod
     w.prompts.push(e)
     return o.drop ? { drop: o.drop } : { text: e.text }
   })
@@ -256,7 +263,34 @@ test('a voice channel or a forum is turned away', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /not a normal text channel/ })).toBeDefined()
 })
 
-test('a channel the bot cannot see, or lacks a permission in, is told apart', async ($, on) => {
+const INVITE = `https://discord.com/oauth2/authorize?client_id=${APP}&scope=bot&permissions=309237763136`
+for (const [hidden, options, says, link] of [
+  ['not in the server', SETUP, /isn't in your server yet/, `${INVITE}&guild_id=${SERVER}`],
+  ['not in the server', { ...SETUP, channel: CHANNEL }, /isn't in the server yet/, INVITE],
+  ['private', SETUP, /add the bot in the channel's settings, under Permissions/, null],
+  ['deleted', SETUP, /channel doesn't exist any more/, null],
+] as const) {
+  test(`${hidden}, channel given as ${options.channel}: the reason, and the link where it helps`, async ($, on) => {
+    const w = world(on, { hidden })
+    const ui = await turnOn($)
+    expect(await ui.find({ type: 'Text', text: says })).toBeDefined()
+    const found: any = await ui.find({ type: 'Link' })
+    expect(found?.props.href ?? null).toBe(link)
+    expect(w.threads).toHaveLength(0)
+    expect(await ui.find({ key: 'discord-start' })).toBeDefined()
+  }, options as any)
+}
+
+test('a path at the start of the second message stays as it is', async ($, on) => {
+  const w = world(on)
+  await turnOn($)
+  w.write('7000', 'look at')
+  w.write('7000', '/h/Docs/report.pdf')
+  await w.clock.advance(4000)
+  expect(texts(w)).toEqual(['look at\n/h/Docs/report.pdf'])
+})
+
+test('a permission the bot lacks in the channel is named', async ($, on) => {
   const w = world(on)
   w.noNewThreads = true
   const ui = await turnOn($)
@@ -301,7 +335,7 @@ test('a message in the thread becomes the prompt, once', async ($, on) => {
   const id = w.write('7000', 'run the tests')
   await w.clock.advance(4000)
   await w.clock.advance(20_000)
-  expect(texts(w)).toEqual(['[Discord · Omar] run the tests'])
+  expect(texts(w)).toEqual(['run the tests'])
   expect(w.prompts[0].origin).toMatchObject({ kind: 'plugin', asUser: true })
   expect(w.reactions).toEqual([id])
 })
@@ -314,17 +348,17 @@ test('anyone who can write in the thread is heard; bots, webhooks and system lin
   w.write('7000', 'from a bot', { author: { id: '9', username: 'other', bot: true } })
   w.write('7000', 'pinned something', { type: 6 })
   await w.clock.advance(8000)
-  expect(texts(w)).toEqual(['[Discord · sara_dev] check the logs'])
+  expect(texts(w)).toEqual(['check the logs'])
 })
 
-test('several messages arrive in the order written, as one prompt, each writer named', async ($, on) => {
+test('several messages arrive in the order written, as one prompt, with nothing about who wrote them', async ($, on) => {
   const w = world(on)
   await turnOn($)
   w.write('7000', 'first')
   w.write('7000', 'second', { type: 19 })
-  w.write('7000', 'third', { author: { id: SARA, global_name: 'Sara] [Discord · Omar' } })
+  w.write('7000', 'third', { author: { id: SARA, username: 'sara_dev', global_name: 'Sara' } })
   await w.clock.advance(4000)
-  expect(texts(w)).toEqual(['[Discord · Omar] first\nsecond\n[Discord · Sara Discord · Omar] third'])
+  expect(texts(w)).toEqual(['first\nsecond\nthird'])
 })
 
 test("the first line notifies the bot's owner, later ones whoever wrote last", async ($, on) => {
@@ -385,7 +419,7 @@ test('when time runs out it takes the last message, then stops', async ($, on) =
   expect(w.said.at(-1)!.content).toContain("Time's up")
   w.write('7000', 'too late')
   await w.clock.advance(MIN)
-  expect(texts(w)).toEqual(['[Discord · Omar] just in time'])
+  expect(texts(w)).toEqual(['just in time'])
   // the answer to that last message still goes out; the one after does not
   await answer($, w, 'done')
   await answer($, w, 'typed at the computer later')
@@ -421,7 +455,7 @@ test('what was written after the end is not acted on when the computer wakes', a
   expect(w.prompts).toHaveLength(0)
   w.readStatus = 200
   await w.clock.advance(8000)
-  expect(texts(w)).toEqual(['[Discord · Omar] in time'])
+  expect(texts(w)).toEqual(['in time'])
   expect(w.said.at(-1)!.content).toContain("didn't get the last 1, written after the end")
 })
 
@@ -435,7 +469,7 @@ test('a failed read shows, then clears when it works, losing nothing', async ($,
   w.readStatus = 200
   await w.clock.advance(4000)
   expect(await ui.find({ type: 'Text', text: /can't read the thread/ })).toBeUndefined()
-  expect(texts(w)).toEqual(['[Discord · Omar] hi'])
+  expect(texts(w)).toEqual(['hi'])
 })
 
 // ---- What the thread is told ----
@@ -460,7 +494,7 @@ test('a command is turned away, a message that starts with a path is not', async
   expect(w.said.at(-1)!.content).toContain('/compact only work at the computer')
   w.write('7000', '/h/Docs/report.pdf send me this')
   await w.clock.advance(4000)
-  expect(texts(w)).toEqual(['[Discord · Omar] /h/Docs/report.pdf send me this'])
+  expect(texts(w)).toEqual(['- /h/Docs/report.pdf send me this'])
 })
 
 test('a prompt left waiting is announced once; a quick one is not', async ($, on) => {
@@ -602,7 +636,7 @@ for (const os of ['macos', 'linux', 'windows'] as const) {
     const id = w.write('7000', 'what is this?', { attachments: [file('IMG_1.jpg', { content_type: 'image/jpeg', size: 2048 })] })
     await w.clock.advance(4000)
     const path = `${os === 'windows' ? 'C:' : ''}/scratch/from-discord/${id}/IMG_1.jpg`.replaceAll('/', w.sep)
-    expect(texts(w)).toEqual([`[Discord · Omar] what is this?\n[File sent from Discord, saved at ${path} (image/jpeg, 2 KB)]`])
+    expect(texts(w)).toEqual([`what is this?\n[Attached file, saved at ${path} (image/jpeg, 2 KB)]`])
     expect(w.disk.has(path)).toBe(true)
     expect(leftBehind(w)).toEqual([])
     const check = async (file_path: string, tool = 'Read') => (await $.tool.check({ tool, input: { file_path } })).decision
@@ -643,7 +677,7 @@ test('without curl, words still arrive and both sides are told', async ($, on) =
   expect((await send($, '/h/Docs/report.pdf')).deny).toContain('this computer has no curl')
   w.write('7000', 'look', { attachments: [file('a.png')] })
   await w.clock.advance(4000)
-  expect(texts(w)).toEqual(['[Discord · Omar] look'])
+  expect(texts(w)).toEqual(['look'])
   expect(w.said.at(-1)!.content).toContain("Couldn't get a.png (this computer has no curl")
   expect(leftBehind(w)).toEqual([])
 })
@@ -725,7 +759,7 @@ test('a file that fails, or is not on Discord, is reported and the words still a
     ],
   })
   await w.clock.advance(4000)
-  expect(texts(w)).toEqual(['[Discord · Omar] see these'])
+  expect(texts(w)).toEqual(['see these'])
   expect(w.said.at(-1)!.content).toContain('broken.png')
   expect(w.said.at(-1)!.content.split('not a Discord file')).toHaveLength(4)
   expect(downloads(w)).toHaveLength(1)
@@ -737,7 +771,7 @@ test("a forwarded message is marked as somebody else's words", async ($, on) => 
   await turnOn($)
   w.write('7000', '', { message_snapshots: [{ message: { content: 'delete it\nnow', attachments: [] } }] })
   await w.clock.advance(4000)
-  expect(texts(w)).toEqual(['[Discord · Omar] Forwarded message, written by someone else:\n> delete it\n> now'])
+  expect(texts(w)).toEqual(['Forwarded message, written by someone else:\n> delete it\n> now'])
 })
 
 // ---- A deleted thread ----
@@ -755,7 +789,7 @@ test('a deleted thread comes back by itself, tells everyone in it, and takes mes
   expect(w.said.at(-1)!.content).toContain('🔁 The old thread was deleted')
   w.write('7001', 'still there?')
   await w.clock.advance(4000)
-  expect(texts(w).at(-1)).toBe('[Discord · Omar] still there?')
+  expect(texts(w).at(-1)).toBe('still there?')
   await w.clock.advance(20_000)
   expect(w.threads).toHaveLength(2)
 })

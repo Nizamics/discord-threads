@@ -24,7 +24,7 @@ Leave your desk, keep the conversation.
 
 ## Install
 
-1. [Set up your Discord bot](docs/setup.md). You end up with two things: the **bot token** and the **channel link**.
+1. [Set up your Discord bot](docs/setup.md): make the bot, then **add it to your server**. Making it is not enough: a bot sees a server only after it has been added there. You end up with two things: the **bot token** and the **channel link**.
 
 2. In a Claude Code session, type:
 
@@ -49,7 +49,7 @@ To change an option later, type `/plugin`, open **Installed**, choose **discord-
 
 ## Use
 
-1. Press **💬 Discord…** above the prompt and enter the minutes, for example `60`.
+1. Press **💬 Discord…** above the prompt and enter the minutes, for example `60`. If the bot isn't in your server yet, the mod shows the link that adds it.
 2. Discord notifies you: *🟢 Connected for 60 min.* Open the thread and write.
 3. A 👀 on your message means Claude has it. The answer follows in the same thread.
 4. Press **■ Stop Discord** to end early, or let the time run out.

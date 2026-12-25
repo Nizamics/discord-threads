@@ -34,6 +34,8 @@ It has to be a normal text channel, not a forum, announcement or voice channel.
 
 3. Choose your server and press **Authorize**.
 
+If you skip this step, the mod tells you when you press **💬 Discord…**, and shows this link with your Application ID already in it.
+
 The number asks for exactly these permissions:
 
 | Permission | What for |

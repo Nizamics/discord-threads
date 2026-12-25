@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3.1
+
+- Claude receives your messages exactly as you wrote them. The writer's name and the word "Discord" are no longer put in front.
+- When the bot isn't in the server yet, the mod says so and shows the link that adds it. A private channel and a deleted one are told apart from that.
+
 ## 1.0.2
 
 - After pressing **💬 Discord…**, the minutes can be typed at once, without clicking on the field.

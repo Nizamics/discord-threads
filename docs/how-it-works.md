@@ -26,9 +26,11 @@ Your computer has to stay on and awake, with the session open.
 
 ## What you write
 
-- **Everyone who can write in the thread is heard.** Claude is told who wrote each message by the name they show in Discord. Bots and webhooks are ignored.
+- **Everyone who can write in the thread is heard.** Bots and webhooks are ignored.
 - 👀 means this session has your message. If Claude is busy, it is taken up after the current turn.
+- Claude receives your words as you wrote them, as if you had typed them at the computer. It is not told who wrote them, so when several people write in one thread, Claude takes them for one person. Say who you are if it matters.
 - Several messages written in a row are handed over together.
+- A message that starts with a file path gets a dash in front (`- /path/to/file`), because Claude Code doesn't let a mod hand over text that starts with `/`.
 - A message you forward is marked as somebody else's words.
 - Commands such as `/compact` work only at the computer. The thread says so.
 - Stickers and polls don't reach Claude.

@@ -5,6 +5,8 @@ import { attachmentsOf, type Attachment } from './files'
 
 const API = 'https://discord.com/api/v10'
 const MESSAGE_CONTENT = (1 << 18) | (1 << 19) // application flags: Message Content Intent
+const PERMISSIONS = '309237763136' // the ones listed in docs/setup.md
+const UNKNOWN_CHANNEL = 10003
 const TEXT_CHANNEL = 0
 const PUBLIC_THREAD = 11
 const MESSAGE = 0
@@ -21,7 +23,6 @@ export type Incoming = {
   id: string
   at: number
   authorId: string
-  author: string
   text: string
   forwarded: string // somebody's message, passed on with Discord's Forward
   files: Attachment[]
@@ -82,8 +83,27 @@ function explain(r: Answer): string {
   return `Discord said ${r.status}${r.json?.message ? `: ${r.json.message}` : ''}`
 }
 
+// The bot can't see the channel. A bot that was made but never added to the server is the usual
+// reason, so that one comes with the link that adds it, the server already chosen.
+async function whyHidden(
+  $: any, access: Pick<Bot, 'api' | 'token'>, appId: string, serverId: string | null, isUnknown: boolean,
+): Promise<string> {
+  const invite = `https://discord.com/oauth2/authorize?client_id=${appId}&scope=bot&permissions=${PERMISSIONS}`
+  if (serverId === null) {
+    return `the bot can't see the channel. If it is private, add the bot in its Permissions. If the bot isn't in the server yet, open this link to add it, then try again: ${invite}`
+  }
+  const server = await call($, access, 'GET', `/guilds/${serverId}`)
+  if (server.status === 403 || server.status === 404) {
+    return `the bot isn't in your server yet. Open this link, press Authorize, then try again: ${invite}&guild_id=${serverId}`
+  }
+  if (!server.ok) return explain(server)
+  return isUnknown
+    ? "the channel doesn't exist any more: choose another one in the options"
+    : "the bot can't see the channel: add the bot in the channel's settings, under Permissions"
+}
+
 // Checks the settings against Discord. Throws a reason the person can act on.
-export async function connect($: any, token: string, channelId: string): Promise<Bot> {
+export async function connect($: any, token: string, channelId: string, serverId: string | null): Promise<Bot> {
   const access = { api: API, token }
   const app = await call($, access, 'GET', '/oauth2/applications/@me')
   if (!app.ok) throw new Error(explain(app))
@@ -91,6 +111,9 @@ export async function connect($: any, token: string, channelId: string): Promise
     throw new Error('turn on "Message Content Intent" on the bot\'s page in the Discord Developer Portal')
   }
   const channel = await call($, access, 'GET', `/channels/${channelId}`)
+  if (channel.status === 403 || channel.status === 404) {
+    throw new Error(await whyHidden($, access, app.json.id, serverId, channel.json?.code === UNKNOWN_CHANNEL))
+  }
   if (!channel.ok) throw new Error(explain(channel))
   if (channel.json?.type !== TEXT_CHANNEL) throw new Error('that is not a normal text channel; choose one in the options')
   return { ...access, channelId, ownerId: app.json.team?.owner_user_id ?? app.json.owner?.id ?? null }
@@ -140,10 +163,6 @@ export async function openThread(
 // Discord's IDs are too big for a number: a longer one is newer, then it goes by digits.
 const byId = (a: string, b: string) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0)
 
-// The name goes into Claude's prompt inside brackets, so it can't hold any.
-const nameOf = (author: any) =>
-  String(author?.global_name || author?.username || 'someone').replace(/[\[\]\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'someone'
-
 // What people wrote after `cursor`, oldest first, and the cursor to use next. Anyone who can write
 // in the thread counts: who that is, is up to the server. Bots don't, this one's own posts included.
 // Throws ThreadGone when the thread was deleted.
@@ -162,7 +181,6 @@ export async function readNew(
         id: m.id,
         at: Date.parse(m.timestamp),
         authorId: String(m.author.id),
-        author: nameOf(m.author),
         text: String(m.content ?? '').trim(),
         forwarded: passedOn.map((f: any) => String(f?.content ?? '').trim()).filter(Boolean).join('\n'),
         files: [m, ...passedOn].flatMap(attachmentsOf),

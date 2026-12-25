@@ -2,7 +2,7 @@
 
 ## Who can control Claude
 
-**Everyone who can write in the thread can tell Claude what to do on your computer**, as if they were typing at your keyboard. The mod does not check who they are. The people who run the Discord server decide who gets into the channel, and so who can write.
+**Everyone who can write in the thread can tell Claude what to do on your computer**, as if they were typing at your keyboard. The mod does not check who they are, and Claude is not told. The people who run the Discord server decide who gets into the channel, and so who can write.
 
 The threads are public threads: whoever can see the channel can open them, and usually write in them.
 

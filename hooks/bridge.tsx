@@ -56,7 +56,7 @@ async function isOn($: any): Promise<boolean> {
 
 async function getBot($: any): Promise<Bot> {
   if (settings.problem) throw new Error(settings.problem)
-  return (bot ??= await connect($, settings.token, settings.channelId))
+  return (bot ??= await connect($, settings.token, settings.channelId, settings.serverId))
 }
 
 // ---- The session, as Discord shows it ----
@@ -209,16 +209,16 @@ async function toPrompt($: any, m: Incoming): Promise<{ text: string; failed: st
   const lines = [
     m.text,
     m.forwarded && `Forwarded message, written by someone else:\n${m.forwarded.replace(/^/gm, '> ')}`,
-    ...saved.map(f => `[File sent from Discord, saved at ${f.path} (${f.type}, ${sizeText(f.size)})]`),
+    ...saved.map(f => `[Attached file, saved at ${f.path} (${f.type}, ${sizeText(f.size)})]`),
   ]
   return { text: lines.filter(Boolean).join('\n'), failed }
 }
 
-// Several messages written in a row are one prompt. Each writer is named where they begin.
-function joined(taken: readonly { authorId: string; author: string; text: string }[]): string {
-  return taken
-    .map((m, i) => (taken[i - 1]?.authorId === m.authorId ? m.text : `[Discord · ${m.author}] ${m.text}`))
-    .join('\n')
+// Several messages written in a row are one prompt, in the words they were written in. Claude Code
+// refuses a mod's prompt that starts with a slash, so a path at the start becomes a list item.
+function joined(taken: readonly { text: string }[]): string {
+  const text = taken.map(m => m.text).join('\n')
+  return text.trimStart().startsWith('/') ? `- ${text.trimStart()}` : text
 }
 
 // Submits what was written up to `end`; resolves how many messages came after it.
@@ -244,7 +244,7 @@ async function takeMessages($: any, end: number): Promise<number> {
     if (messages.some(m => !m.text && !m.forwarded && m.files.length === 0)) {
       await notice($, "⚠️ Stickers and polls don't reach Claude; text and files do.")
     }
-    const taken: { id: string; authorId: string; author: string; text: string }[] = []
+    const taken: { id: string; text: string }[] = []
     for (const m of messages) {
       const command = m.text.match(COMMAND)?.[0].trim()
       if (command) {
@@ -253,7 +253,7 @@ async function takeMessages($: any, end: number): Promise<number> {
       }
       const { text, failed } = await toPrompt($, m)
       if (failed.length > 0) await notice($, `⚠️ Couldn't get ${failed.join(', ')}. Send it again?`)
-      if (text !== '') taken.push({ id: m.id, authorId: m.authorId, author: m.author, text })
+      if (text !== '') taken.push({ id: m.id, text })
     }
     // Stop may have been pressed while the files were coming in.
     if (taken.length === 0 || (await read($, until)) === null) return late
@@ -408,7 +408,8 @@ export async function row($: any, e: any) {
   const got = await read($, received)
   const isActive = end !== null && now < end
   const left = isActive ? Math.max(1, Math.ceil((end - now) / MINUTE)) : 0
-  const { Box, Button, Text, Input } = $.ui.resolve(e)
+  const { Box, Button, Text, Input, Link } = $.ui.resolve(e)
+  const [words, link] = (why ?? '').split(/ (?=https:)/) // the link that adds the bot to a server
 
   return (
     <Box flexDirection="column">
@@ -450,7 +451,8 @@ export async function row($: any, e: any) {
           }}
         />
       ) : null}
-      {why ? <Text color="red">Discord: {why}</Text> : null}
+      {why ? <Text color="red">Discord: {words}</Text> : null}
+      {link ? <Text><Link href={link} /></Text> : null}
       {isActive && whyNotRead ? <Text color="yellow">Discord: {whyNotRead}</Text> : null}
     </Box>
   )

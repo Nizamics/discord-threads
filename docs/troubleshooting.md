@@ -13,7 +13,9 @@ That is normal. It works with single web requests and never signs in to the memb
 | `the bot token is wrong or was reset` | On the **Bot** page of the Developer Portal, press **Reset Token** and enter the new one |
 | `turn on "Message Content Intent"` | Turn it on under **Bot**, **Privileged Gateway Intents**, and press **Save Changes** |
 | `the channel should be its link or its ID` | Right-click the channel, **Copy Link**, and paste it whole |
-| `the bot can't see the channel` | Add the bot to the server ([step 3](setup.md#3-add-the-bot-to-your-server)). If the channel is private, add the bot in the channel's **Permissions** |
+| `the bot isn't in your server yet` | Open the link shown below the message, check that your server is chosen, and press **Authorize**. Then press **💬 Discord…** again. This is [step 3](setup.md#3-add-the-bot-to-your-server) of the setup |
+| `the bot can't see the channel` | The channel is private. Open its settings, **Permissions**, **Add members or roles**, and choose the bot |
+| `the channel doesn't exist any more` | It was deleted, or the link is wrong. Copy the link of another channel into the options |
 | `the bot is missing a permission in the channel` | Compare the bot's permissions with [the list](setup.md#3-add-the-bot-to-your-server). A channel's own settings can take away what the server gives |
 | `that is not a normal text channel` | Choose a text channel, not a forum, announcement or voice channel |
 | `can't read the thread: …` | It tries again every 4 seconds and loses nothing. If it stays, the rest of the line says why |
