@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- After pressing **💬 Discord…**, the minutes can be typed at once, without clicking on the field.
+
 ## 1.0.1
 
 - Windows: folders with file names in Arabic and other alphabets can be sent.

@@ -52,6 +52,7 @@ function world(on: any, o: World = {}) {
     reactions: [] as string[],
     prompts: [] as any[],
     asked: [] as string[],
+    focused: [] as string[],
     inbox: {} as Record<string, any[]>,
     readStatus: 200,
     deleted: new Set<string>(),
@@ -177,6 +178,7 @@ function world(on: any, o: World = {}) {
   on('session.state', (_: any, e: any) => ({ status: e.status }))
   on('turn.complete', (_: any, e: any) => ({ text: e.answer }))
   on('ui.toast', () => ({ value: undefined }))
+  on('ui.focus', { plugin: '*' }, (_: any, e: any) => { w.focused.push(e.element ?? e.key); return { value: {} } })
   on('prompt.submit', (_: any, e: any) => {
     w.prompts.push(e)
     return o.drop ? { drop: o.drop } : { text: e.text }
@@ -184,7 +186,7 @@ function world(on: any, o: World = {}) {
   return w
 }
 
-const ROW = { plugin: 'discord-threads', component: 'AbovePrompt', props: { hasSurvey: false } } as any
+const ROW = { plugin: 'discord-threads', component: 'AbovePrompt', requestId: 'band', props: { hasSurvey: false } } as any
 const texts = (w: any) => w.prompts.map((p: any) => p.text)
 
 async function turnOn($: any, minutes = '30', surface = 'terminal') {
@@ -267,6 +269,7 @@ for (const surface of ['terminal', 'desktop', 'vscode']) {
     const ui = await turnOn($, '30', surface)
     expect(w.threads).toHaveLength(1)
     expect(await ui.find({ key: 'discord-stop' })).toBeDefined()
+    expect(w.focused).toEqual(['discord-minutes']) // the minutes can be typed at once
   })
 }
 

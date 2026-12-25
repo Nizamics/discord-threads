@@ -425,7 +425,10 @@ export async function row($: any, e: any) {
             label="💬 Discord…"
             onPress={async () => {
               await update($, errorMsg, () => settings.problem)
-              await update($, isAsking, () => settings.problem === null && !isOpen)
+              const isOpening = settings.problem === null && !isOpen
+              await update($, isAsking, () => isOpening)
+              // The number can be typed at once, with no click on the field.
+              if (isOpening) void $.ui.focus({ requestId: e.requestId, key: 'discord-minutes' }).catch(() => {})
             }}
           />
         )}
