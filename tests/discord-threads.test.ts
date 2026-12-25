@@ -158,7 +158,7 @@ function world(on: any, o: World = {}) {
       const thread = run.stdin.match(/\/channels\/(\d+)\/messages/)?.[1]
       return out(thread && w.deleted.has(thread) ? '{"message":"Unknown Channel","code":10003}\n404' : w.upload)
     }
-    const packed = argv.find(a => a.startsWith('pack.'))
+    const packed = argv.join(' ').match(/pack\.(zip|tar\.gz)/)?.[0]
     if (packed) disk.set(`${run.cwd}${sep}${packed}`, { size: 5000 })
     return out('')
   })
@@ -586,9 +586,9 @@ for (const os of ['macos', 'linux', 'windows'] as const) {
     expect(r.result).toContain('تطبيق/odd name (looks like')
     const cwd = uploads(w)[0].cwd
     expect(w.copies.map(c => c.slice(cwd.length + 1).replaceAll(w.sep, '/')).sort()).toEqual(['folder/a.ts', 'folder/src/b.ts', 'upload.bin'])
-    const pack = w.runs.find(x => x.argv.includes('pack.zip'))!
-    expect(pack.argv[0]).toBe({ macos: '/usr/bin/tar', linux: 'python3', windows: 'C:\\Windows\\System32\\tar.exe' }[os])
-    expect(pack.argv.at(-1)).toBe('folder')
+    const pack = w.runs.find(x => x.argv.some(a => a.includes('pack.zip')))!
+    expect(pack.argv[0]).toBe({ macos: '/usr/bin/tar', linux: 'python3', windows: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' }[os])
+    expect(pack.argv.join(' ')).not.toContain('تطبيق')
     expect(pack.cwd).toBe(cwd)
     expect(leftBehind(w)).toEqual([])
   })
@@ -622,6 +622,15 @@ test('Linux packs with what it has: Python, else zip, else tar', async ($, on) =
   w.missing = ['python3', 'zip']
   expect((await send($, '/h/proj/app')).result).toContain('Sent: app.tar.gz')
   expect(uploads(w)[1].stdin).toContain('app.tar.gz')
+})
+
+test('Windows falls back to tar where PowerShell is locked down', async ($, on) => {
+  const w = world(on, { os: 'windows' })
+  w.missing = ['powershell']
+  w.put(`${w.home}\\proj\\app\\a.ts`, 5)
+  await turnOn($)
+  expect((await send($, `${w.home}\\proj\\app`)).result).toContain('Sent: app.zip')
+  expect(w.runs.some(r => r.argv[0]!.endsWith('tar.exe'))).toBe(true)
 })
 
 test('without curl, words still arrive and both sides are told', async ($, on) => {

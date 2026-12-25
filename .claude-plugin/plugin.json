@@ -1,6 +1,6 @@
 {
   "name": "discord-threads",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Talk to a Claude Code session from its own Discord thread: answers, questions and files, both ways, for as long as you set.",
   "author": { "name": "Nizamics", "url": "https://github.com/Nizamics" },
   "homepage": "https://github.com/Nizamics/discord-threads",

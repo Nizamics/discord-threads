@@ -9,7 +9,7 @@
 //   curl moves the bytes, as $.http.fetch takes 4 MiB at most and Discord 10. It reads all of its
 //        orders from stdin and works inside the folder on files with plain names, because Windows
 //        garbles other alphabets on a command line, and because the token must not be seen there
-//   tar, or on Linux Python or zip, packs a folder
+//   PowerShell on Windows, tar on macOS, and Python, zip or tar on Linux pack a folder
 import { isGone, ThreadGone, type Bot } from './discord'
 
 const MAX_BYTES = 10 * 1024 * 1024 // Discord's limit per file on a server without boosts
@@ -48,7 +48,7 @@ export const FILE_TOOL = {
 
 // ---- The system ----
 
-type System = { os: 'windows' | 'macos' | 'linux'; home: string; temp: string; curl: string; tar: string }
+type System = { os: 'windows' | 'macos' | 'linux'; home: string; temp: string; curl: string; tar: string; powershell: string }
 
 let system: System | null = null
 async function getSystem($: any): Promise<System> {
@@ -61,10 +61,13 @@ async function getSystem($: any): Promise<System> {
     const dir = `${(await $.env.get('SystemRoot')) ?? 'C:\\Windows'}\\System32`
     const home = (await $.env.get('USERPROFILE')) ?? ''
     const temp = (await $.env.get('TEMP')) ?? `${home}\\AppData\\Local\\Temp`
-    system = { os, home, temp, curl: `${dir}\\curl.exe`, tar: `${dir}\\tar.exe` }
+    system = {
+      os, home, temp, curl: `${dir}\\curl.exe`, tar: `${dir}\\tar.exe`,
+      powershell: `${dir}\\WindowsPowerShell\\v1.0\\powershell.exe`,
+    }
   } else {
     const temp = ((await $.env.get('TMPDIR')) ?? '/tmp').replace(/\/$/, '')
-    system = { os, home: (await $.env.get('HOME')) ?? '', temp, curl: 'curl', tar: os === 'macos' ? '/usr/bin/tar' : 'tar' }
+    system = { os, home: (await $.env.get('HOME')) ?? '', temp, curl: 'curl', tar: os === 'macos' ? '/usr/bin/tar' : 'tar', powershell: '' }
   }
   return system
 }
@@ -189,17 +192,32 @@ async function removeFolder($: any, dir: string): Promise<void> {
   await $.fs.remove(dir)
 }
 
-// The ways to pack a folder, best first. macOS and Windows have a tar that writes zips. On Linux
-// most have Python (-I: it takes no code from the folder it works in), whose zips open with the
-// right names everywhere; zip leaves names in other alphabets unmarked; and all have a plain tar.
+// The ways to pack a folder, best first. `folder` is a plain name: see pack.
+//   Windows: PowerShell, told to write a/b and not a\b. Its tar crashes on names in some alphabets
+//   macOS: its tar writes zips
+//   Linux: Python on most (-I: it takes no code from the folder it works in), whose zips open with
+//          the right names everywhere; zip leaves other alphabets unmarked; all have a plain tar
 function packers(s: System, folder: string): { ending: string; argv: string[] }[] {
-  return s.os === 'linux'
-    ? [
-        { ending: 'zip', argv: ['python3', '-I', '-m', 'zipfile', '-c', 'pack.zip', folder] },
-        { ending: 'zip', argv: ['zip', '-q', '-r', '-X', 'pack.zip', folder] },
-        { ending: 'tar.gz', argv: [s.tar, '-czf', 'pack.tar.gz', folder] },
-      ]
-    : [{ ending: 'zip', argv: [s.tar, '--format', 'zip', '--options', 'zip:hdrcharset=UTF-8', '-cf', 'pack.zip', folder] }]
+  const tar = [s.tar, '--format', 'zip', '--options', 'zip:hdrcharset=UTF-8', '-cf', 'pack.zip', folder]
+  if (s.os === 'macos') return [{ ending: 'zip', argv: tar }]
+  if (s.os === 'windows') {
+    const script = [
+      "$ErrorActionPreference = 'Stop'",
+      '$here = (Get-Location).ProviderPath',
+      "[AppContext]::SetSwitch('Switch.System.IO.Compression.ZipFile.UseBackslash', $false)",
+      'Add-Type -AssemblyName System.IO.Compression.FileSystem',
+      `[IO.Compression.ZipFile]::CreateFromDirectory("$here\\${folder}", "$here\\pack.zip", 'Optimal', $true)`,
+    ].join('; ')
+    return [
+      { ending: 'zip', argv: [s.powershell, '-NoProfile', '-NonInteractive', '-Command', script] },
+      { ending: 'zip', argv: tar },
+    ]
+  }
+  return [
+    { ending: 'zip', argv: ['python3', '-I', '-m', 'zipfile', '-c', 'pack.zip', folder] },
+    { ending: 'zip', argv: ['zip', '-q', '-r', '-X', 'pack.zip', folder] },
+    { ending: 'tar.gz', argv: [s.tar, '-czf', 'pack.tar.gz', folder] },
+  ]
 }
 
 // Packs copies of a folder's files, without its secrets. Says what it left out.
@@ -227,7 +245,8 @@ async function pack($: any, dir: string, name: string, tmp: string): Promise<{ p
     const env = s.os === 'windows' ? {} : { COPYFILE_DISABLE: '1', LC_ALL: s.os === 'macos' ? 'en_US.UTF-8' : 'C.UTF-8' }
     const run = await $.process.run(argv, { cwd: tmp, env, timeoutMs: 180_000 }).catch((err: unknown) => ({ exitCode: 1, stderr: reason(err) }))
     if (run.exitCode === 0) return { path: join(s, tmp, `pack.${ending}`), ending, leftOut }
-    why = String(run.stderr).trim().slice(0, 160)
+    why ||= String(run.stderr).trim().slice(0, 160) || `it ended with ${run.exitCode}`
+    await $.fs.remove(join(s, tmp, `pack.${ending}`)).catch(() => {}) // a broken half would be added to
   }
   throw new Error(`packing the folder failed (${why})`)
 }

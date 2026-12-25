@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Windows: folders with file names in Arabic and other alphabets can be sent.
+
 ## 1.0.0
 
 The first public version.
