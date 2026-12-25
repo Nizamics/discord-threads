@@ -1,0 +1,12 @@
+{
+  "name": "nizamics-discord",
+  "description": "Talk to Claude Code sessions from Discord. By Nizamics.",
+  "owner": { "name": "Nizamics" },
+  "plugins": [
+    {
+      "name": "discord-threads",
+      "source": "./",
+      "description": "Talk to a Claude Code session from its own Discord thread: answers, questions and files, both ways."
+    }
+  ]
+}

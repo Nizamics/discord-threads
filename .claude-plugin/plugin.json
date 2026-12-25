@@ -1,0 +1,35 @@
+{
+  "name": "discord-threads",
+  "version": "1.0.0",
+  "description": "Talk to a Claude Code session from its own Discord thread: answers, questions and files, both ways, for as long as you set.",
+  "author": { "name": "Nizamics", "url": "https://github.com/Nizamics" },
+  "homepage": "https://github.com/Nizamics/discord-threads",
+  "repository": "https://github.com/Nizamics/discord-threads",
+  "keywords": ["discord", "remote", "mobile", "threads", "mod"],
+  "engines": { "claude-code": ">=2.1.358" },
+  "types": "./types/index.d.ts",
+  "network": { "hosts": ["discord.com"] },
+  "userConfig": {
+    "bot_token": {
+      "type": "string",
+      "title": "Discord bot token",
+      "description": "Discord Developer Portal > your application > Bot > Reset Token. Kept in Claude Code's credential store, not in a settings file.",
+      "sensitive": true
+    },
+    "channel": {
+      "type": "string",
+      "title": "Discord channel",
+      "description": "The text channel to open threads in. In Discord, right-click the channel (or hold it on a phone), Copy Link, and paste it here."
+    },
+    "notify": {
+      "type": "string",
+      "title": "Who to notify (optional)",
+      "description": "Discord user IDs to mention when a session connects, separated by commas. Empty: the bot's owner. This is only about notifications: everyone who can write in the thread can talk to Claude."
+    },
+    "label": {
+      "type": "string",
+      "title": "Name of this computer (optional)",
+      "description": "Shown on the threads of this computer, for example Office Mac. Useful when several people or computers share a channel."
+    }
+  }
+}
